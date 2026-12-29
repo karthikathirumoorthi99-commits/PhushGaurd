@@ -1,0 +1,50 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>PhishGuard QR Scanner</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="container">
+
+    <h2>🛡️ PhishGuard QR Scanner</h2>
+    <p>Scan a UPI QR code to inspect its details.</p>
+
+    <div id="qr-reader" style="width:280px; margin:auto;"></div>
+
+    <button id="startScan">Start Scanner</button>
+    <button id="stopScan">Stop Scanner</button>
+
+    <h3>Sticker Amount Verification</h3>
+    <h4>Automatic Sticker Amount Detection</h4>
+
+    <input type="file" id="stickerImage" accept="image/*">
+    <button id="detectStickerAmount">Detect Amount from Image</button>
+
+    <p id="ocrResult"></p>
+
+    <input
+      type="number"
+      id="stickerAmount"
+      placeholder="Enter sticker amount (₹)"
+      min="0"
+      step="0.01"
+    >
+
+    <button id="compareAmount">Compare Amount</button>
+
+    <div id="comparisonResult"></div>
+    <div id="scanResult"></div>
+    <div id="riskResult"></div>
+
+  </div>
+
+  <script src="html5-qrcode.min.js"></script>
+  <script src="tesseract.min.js"></script>
+  <script src="firebase-extension.js"></script>
+  <script src="qr-scanner.js"></script>
+
+</body>
+</html>
