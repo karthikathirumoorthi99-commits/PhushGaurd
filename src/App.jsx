@@ -71,7 +71,12 @@ function App() {
       {/* NAVBAR */}
       <header className="navbar">
         <Link to="/" className="brand">
-          🛡️ PhishGuard
+          <img
+            src="/phishguard-logo.png"
+            alt="PhishGuard Logo"
+            className="logo"
+          />
+          <span className="brand-name">PhishGuard</span>
         </Link>
 
         <nav className="nav-links">
@@ -207,7 +212,11 @@ function Home({ firebaseStatus }) {
 
       <div className="landing-hero">
         <div className="shield-icon">
-          <span>🛡️</span>
+          <img
+            src="/phishguard-logo.png"
+            alt="PhishGuard Protection"
+            className="hero-logo"
+          />
         </div>
 
         <p className="landing-tagline">
