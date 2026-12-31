@@ -1,15 +1,15 @@
+
 import { useState } from "react";
 
 function UrlChecker() {
   const [url, setUrl] = useState("");
   const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
 
-  function analyzeURL() {
+  async function analyzeURL() {
     setResult(null);
 
-    let address = url.trim();
-
-    if (!address) {
+    if (!url.trim()) {
       setResult({
         status: "INVALID",
         reasons: ["Please enter a website URL."]
@@ -17,89 +17,48 @@ function UrlChecker() {
       return;
     }
 
-    if (!/^https?:\/\//i.test(address)) {
-      address = "https://" + address;
-    }
-
-    let parsed;
-
     try {
-      parsed = new URL(address);
-    } catch {
+      setLoading(true);
+
+      const response = await fetch(
+        "http://localhost:5000/api/check-url",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ url })
+        }
+      );
+
+      const data = await response.json();
+
+      setResult(data);
+
+    } catch (error) {
       setResult({
-        status: "INVALID",
-        reasons: ["Invalid URL format."]
+        status: "ERROR",
+        reasons: [
+          "Unable to connect to PhishGuard backend. Please check whether the server is running."
+        ]
       });
-      return;
+    } finally {
+      setLoading(false);
     }
-
-    if (!["http:", "https:"].includes(parsed.protocol)) {
-      setResult({
-        status: "INVALID",
-        reasons: ["Only HTTP and HTTPS URLs are supported."]
-      });
-      return;
-    }
-
-    const host = parsed.hostname.toLowerCase();
-    const fullURL = parsed.href.toLowerCase();
-
-    const reasons = [];
-
-    if (parsed.username || parsed.password) {
-      reasons.push("URL contains hidden login credentials.");
-    }
-
-    if (host.includes("xn--")) {
-      reasons.push("Domain contains internationalized characters.");
-    }
-
-    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
-      reasons.push("Website uses an IP address instead of a domain name.");
-    }
-
-    if (host.split(".").length > 4) {
-      reasons.push("URL contains an unusually deep subdomain structure.");
-    }
-
-    if (/(login|verify|secure|account|update|payment|bank)/.test(host)) {
-      reasons.push("Domain contains sensitive login or payment-related words.");
-    }
-
-    if (/(bit\.ly|tinyurl\.com|t\.co|shorturl\.at)/.test(host)) {
-      reasons.push("Shortened URL hides the final destination.");
-    }
-
-    if (parsed.protocol !== "https:") {
-      reasons.push("Website does not use HTTPS.");
-    }
-
-    if (/@/.test(parsed.pathname + parsed.search)) {
-      reasons.push("URL contains an unusual @ character.");
-    }
-
-    if (fullURL.length > 200) {
-      reasons.push("URL is unusually long.");
-    }
-
-    let status = "NO KNOWN SUSPICIOUS SIGNALS";
-
-    if (reasons.length >= 2) {
-      status = "HIGH RISK SIGNALS";
-    } else if (reasons.length === 1) {
-      status = "SUSPICIOUS";
-    }
-
-    setResult({
-      status,
-      reasons
-    });
   }
+
+  const isDanger =
+    result?.status === "KNOWN THREAT FOUND" ||
+    result?.status === "HIGH RISK SIGNALS" ||
+    result?.status === "INVALID" ||
+    result?.status === "ERROR";
+
+  const isWarning = result?.status === "SUSPICIOUS";
 
   return (
     <section className="analyzer url-section">
 
-      <h2>🌐 Fake URL Detector</h2>
+      <h2>🌐 Website Safety Checker</h2>
 
       <p className="subtitle">
         Analyze suspicious website addresses before visiting.
@@ -114,38 +73,69 @@ function UrlChecker() {
         onChange={(e) => setUrl(e.target.value)}
       />
 
-      <button onClick={analyzeURL}>
-        Analyze Website →
+      <button onClick={analyzeURL} disabled={loading}>
+        {loading ? "Analyzing..." : "Analyze Website →"}
       </button>
 
       {result && (
-        <div className={`result ${
-          result.status === "HIGH RISK SIGNALS" ||
-          result.status === "INVALID"
-            ? "danger"
-            : result.status === "SUSPICIOUS"
-            ? "warning"
-            : "safe"
-        }`}>
+        <div
+          className={`result ${
+            isDanger
+              ? "danger"
+              : isWarning
+              ? "warning"
+              : "safe"
+          }`}
+        >
 
-          <h3>{result.status}</h3>
+          {result.status === "KNOWN THREAT FOUND" ? (
+            <>
+              <h3>🚨 DANGER! KNOWN THREAT FOUND</h3>
+              <p>
+                This website is reported as a phishing or other
+                security threat. Do not visit or enter personal details.
+              </p>
+            </>
+          ) : (
+            <h3>
+              {result.status === "NO KNOWN THREAT FOUND"
+                ? "✅ NO KNOWN THREAT FOUND"
+                : result.status === "SUSPICIOUS"
+                ? "⚠️ SUSPICIOUS WEBSITE"
+                : result.status}
+            </h3>
+          )}
 
-          {result.reasons.length > 0 ? (
+          {result.checkedDomain && (
+            <p>
+              <strong>Domain:</strong> {result.checkedDomain}
+            </p>
+          )}
+
+          {result.reasons?.length > 0 && (
             <ul>
               {result.reasons.map((reason, index) => (
                 <li key={index}>{reason}</li>
               ))}
             </ul>
-          ) : (
+          )}
+
+          {result.message && (
+            <p>{result.message}</p>
+          )}
+
+          {result.source && (
             <p>
-              No suspicious patterns were detected by the basic checks.
+              <strong>Checked using:</strong> {result.source}
             </p>
           )}
 
-          <p>
-            This result is a preliminary URL analysis,
-            not a confirmed phishing verdict.
-          </p>
+          {result.status === "NO KNOWN THREAT FOUND" && (
+            <p>
+              No known threat match was found. This does not
+              guarantee that the website is completely safe.
+            </p>
+          )}
 
         </div>
       )}

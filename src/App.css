@@ -368,3 +368,54 @@
   object-fit: contain;
   margin: auto;
 }
+/* FIX FOR CURRENT PHISHGUARD APP */
+
+.app {
+  width: 100%;
+  min-height: 100vh;
+  text-align: center !important;
+}
+
+.container {
+  width: 92%;
+  max-width: 1000px;
+  margin: 35px auto !important;
+  text-align: center !important;
+}
+
+.hero {
+  max-width: 850px;
+  margin: 30px auto !important;
+  text-align: center !important;
+}
+
+.scanner-card,
+.result-card,
+.history-card,
+.url-section,
+.page-card {
+  width: 100%;
+  max-width: 750px;
+  margin: 22px auto !important;
+  padding: 25px;
+  text-align: center !important;
+  background: white;
+  border-radius: 18px;
+}
+
+.container h1,
+.container h2,
+.container h3,
+.container p {
+  text-align: center !important;
+}
+
+.settings {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+footer {
+  text-align: center;
+}
