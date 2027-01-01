@@ -1,8 +1,9 @@
 
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import LiveQRScanner from "./LiveQRScanner";
 import UrlChecker from "./UrlChecker";
 import StickerOCR from "./StickerOCR";
+import PaymentScreenshotChecker from "./PaymentScreenshotChecker";
 import { saveQRReport, checkDuplicateQR } from "./firebase";
 import "./App.css";
 
@@ -15,16 +16,14 @@ const translations = {
     start: "Start Live Scanner",
     stop: "Stop Scanner",
     result: "QR Scan Result",
-    history: "Suspicious QR History",
+    history: "Scan & Report History",
     url: "Fake URL Detector",
     sticker: "Sticker Amount Detection",
     screenshot: "Fake Payment Screenshot Awareness",
     quiz: "Fraud Awareness Quiz",
-    accessibility: "Senior Citizen Mode",
     report: "Report this QR as suspicious",
     newScan: "Scan Another QR",
-    voice: "Voice Guidance",
-    download: "Download PDF Report",
+    download: "Print PDF Report",
     safe: "No obvious risk signals",
     warning: "Review carefully",
     high: "High risk signals",
@@ -44,16 +43,14 @@ const translations = {
     start: "ஸ்கேனரை தொடங்கு",
     stop: "ஸ்கேனரை நிறுத்து",
     result: "QR ஸ்கேன் முடிவு",
-    history: "சந்தேகமான QR வரலாறு",
+    history: "ஸ்கேன் மற்றும் புகார் வரலாறு",
     url: "போலி URL கண்டறிதல்",
     sticker: "ஸ்டிக்கர் தொகை கண்டறிதல்",
     screenshot: "போலி Payment Screenshot விழிப்புணர்வு",
     quiz: "மோசடி விழிப்புணர்வு வினாடி வினா",
-    accessibility: "முதியோர் எளிய பயன்பாட்டு முறை",
     report: "இந்த QR-ஐ புகாரளி",
     newScan: "மீண்டும் ஸ்கேன் செய்",
-    voice: "குரல் வழிகாட்டி",
-    download: "PDF அறிக்கை பதிவிறக்கம்",
+    download: "PDF அறிக்கை அச்சிடு",
     safe: "வெளிப்படையான ஆபத்து அறிகுறிகள் இல்லை",
     warning: "கவனமாக சரிபார்க்கவும்",
     high: "அதிக ஆபத்து அறிகுறிகள்",
@@ -63,7 +60,7 @@ const translations = {
     match: "இரண்டு தொகைகளும் ஒன்றாக உள்ளன.",
     noAmount: "தொகையை ஒப்பிட முடியவில்லை.",
     total: "மொத்த புகார்கள்",
-    disclaimer: "இது ஒரு ஆரம்பநிலை பாதுகாப்பு சோதனை மட்டுமே. மோசடி அல்லது உண்மைத்தன்மைக்கான உறுதி அல்ல."
+    disclaimer: "இது ஆரம்பநிலை பாதுகாப்பு சோதனை மட்டுமே. மோசடி அல்லது உண்மைத்தன்மைக்கான உறுதி அல்ல."
   }
 };
 
@@ -97,6 +94,169 @@ const quizQuestions = [
   }
 ];
 
+// QR analysis
+function analyzeScannedQR(data) {
+  const reasons = [];
+  let upiId = "";
+  let receiver = "";
+  let amount = null;
+  let type = "UNKNOWN";
+
+  try {
+    if (/^upi:\/\/pay/i.test(data)) {
+      type = "UPI";
+
+      const parsed = new URL(data);
+      upiId = parsed.searchParams.get("pa") || "";
+      receiver = parsed.searchParams.get("pn") || "";
+
+      const amountText = parsed.searchParams.get("am");
+
+      if (!upiId || !/^[^@\s]+@[^@\s]+$/.test(upiId)) {
+        reasons.push("UPI ID is missing or has an unusual format.");
+      }
+
+      if (amountText !== null && amountText !== "") {
+        if (/^\d+(\.\d{1,2})?$/.test(amountText)) {
+          const numericAmount = Number(amountText);
+
+          if (Number.isFinite(numericAmount) && numericAmount > 0) {
+            amount = numericAmount;
+          } else {
+            reasons.push("Invalid encoded payment amount.");
+          }
+        } else {
+          reasons.push("Unusual encoded amount format.");
+        }
+      }
+    } else if (/^https?:\/\//i.test(data)) {
+      type = "URL";
+
+      const parsed = new URL(data);
+      const host = parsed.hostname.toLowerCase();
+
+      if (parsed.protocol !== "https:") {
+        reasons.push("Website does not use HTTPS.");
+      }
+
+      if (host.includes("xn--")) {
+        reasons.push("Encoded domain name detected.");
+      }
+
+      if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
+        reasons.push("Website uses an IP address.");
+      }
+
+      if (parsed.username || parsed.password) {
+        reasons.push("URL contains embedded credentials.");
+      }
+
+      const shorteners = [
+        "bit.ly",
+        "tinyurl.com",
+        "t.co",
+        "shorturl.at"
+      ];
+
+      if (shorteners.includes(host)) {
+        reasons.push("Shortened URL detected.");
+      }
+
+      if (host.split(".").length > 4) {
+        reasons.push("Unusually complex subdomain structure.");
+      }
+    } else {
+      reasons.push("Unsupported QR format.");
+    }
+  } catch {
+    reasons.push("QR information could not be analysed.");
+  }
+
+  let risk = "LOW";
+
+  if (reasons.length >= 2) {
+    risk = "HIGH";
+  } else if (reasons.length === 1) {
+    risk = "MEDIUM";
+  }
+
+  if (type === "UNKNOWN") {
+    risk = "UNKNOWN";
+  }
+
+  return {
+    type,
+    risk,
+    reasons,
+    upiId,
+    receiver,
+    amount
+  };
+}
+
+// AI-assisted explanation using security signals
+function generateAIExplanation(result, language) {
+  if (!result) return "";
+
+  if (language === "ta") {
+    if (result.risk === "HIGH") {
+      return "பல பாதுகாப்பு எச்சரிக்கைகள் கண்டறியப்பட்டுள்ளன. இந்த QR தகவலை கவனமாக சரிபார்க்கவும். உறுதி செய்யாமல் பணம் செலுத்த வேண்டாம்.";
+    }
+
+    if (result.risk === "MEDIUM") {
+      return "சில சந்தேகமான அறிகுறிகள் உள்ளன. பணம் செலுத்துவதற்கு முன்பு பெறுநர் விவரங்களையும் தொகையையும் சரிபார்க்கவும்.";
+    }
+
+    if (result.risk === "UNKNOWN") {
+      return "இந்த QR வடிவத்தை முழுமையாக ஆய்வு செய்ய முடியவில்லை. நம்பகமான Payment App மூலம் விவரங்களைச் சரிபார்க்கவும்.";
+    }
+
+    return "கிடைத்த தகவல்களில் வெளிப்படையான ஆபத்து அறிகுறிகள் இல்லை. இருந்தாலும் பணம் செலுத்தும் முன் விவரங்களைச் சரிபார்க்கவும்.";
+  }
+
+  if (result.risk === "HIGH") {
+    return "Multiple warning signals were detected. Carefully review the QR information and do not proceed without independent verification.";
+  }
+
+  if (result.risk === "MEDIUM") {
+    return "Some unusual signals were found. Verify the receiver details and payment amount before proceeding.";
+  }
+
+  if (result.risk === "UNKNOWN") {
+    return "This QR format could not be fully analysed. Verify the details using a trusted payment application.";
+  }
+
+  return "No obvious warning signals were found in the available information. Always verify payment details before proceeding.";
+}
+
+// Amount comparison
+function compareAmounts(qrAmount, stickerAmount) {
+  if (
+    qrAmount === null ||
+    stickerAmount === "" ||
+    stickerAmount === null ||
+    stickerAmount === undefined
+  ) {
+    return "unknown";
+  }
+
+  const qrValue = Number(qrAmount);
+  const stickerValue = Number(stickerAmount);
+
+  if (
+    !Number.isFinite(qrValue) ||
+    !Number.isFinite(stickerValue) ||
+    qrValue <= 0 ||
+    stickerValue <= 0
+  ) {
+    return "unknown";
+  }
+
+  return Math.round(qrValue * 100) === Math.round(stickerValue * 100)
+    ? "match"
+    : "mismatch";
+}
+
 function App() {
   const [language, setLanguage] = useState("en");
   const [largeMode, setLargeMode] = useState(false);
@@ -120,9 +280,15 @@ function App() {
   const [quizIndex, setQuizIndex] = useState(0);
   const [quizScore, setQuizScore] = useState(0);
   const [quizFinished, setQuizFinished] = useState(false);
-  const [screenshotChecked, setScreenshotChecked] = useState(false);
 
   const t = translations[language];
+
+  useEffect(() => {
+    localStorage.setItem(
+      "phishguardHistory",
+      JSON.stringify(history)
+    );
+  }, [history]);
 
   const speak = (message) => {
     if (!("speechSynthesis" in window)) {
@@ -154,76 +320,30 @@ function App() {
     }
   };
 
-  const analyzeScannedQR = useCallback((data) => {
-    const reasons = [];
-    let upiId = "";
-    let receiver = "";
-    let amount = "";
-    let risk = "LOW";
+  const addHistory = (record) => {
+    setHistory((previous) => [
+      record,
+      ...previous
+    ].slice(0, 100));
+  };
 
-    try {
-      if (/^upi:\/\/pay/i.test(data)) {
-        const parsed = new URL(data);
-
-        upiId = parsed.searchParams.get("pa") || "";
-        receiver = parsed.searchParams.get("pn") || "";
-        amount = parsed.searchParams.get("am") || "";
-
-        if (!upiId || !/^[^@\s]+@[^@\s]+$/.test(upiId)) {
-          reasons.push("UPI ID format is missing or unusual.");
-        }
-
-        if (!amount) {
-          reasons.push("QR does not contain a fixed payment amount.");
-        }
-
-        if (amount && (!Number.isFinite(Number(amount)) || Number(amount) <= 0)) {
-          reasons.push("QR amount format is unusual.");
-        }
-      } else if (/^https?:\/\//i.test(data)) {
-        const parsed = new URL(data);
-        const host = parsed.hostname.toLowerCase();
-
-        if (parsed.protocol !== "https:") {
-          reasons.push("Website does not use HTTPS.");
-        }
-
-        if (host.includes("xn--")) {
-          reasons.push("Encoded domain name detected.");
-        }
-
-        if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
-          reasons.push("Website uses an IP address.");
-        }
-
-        if (parsed.username || parsed.password) {
-          reasons.push("URL contains hidden credentials.");
-        }
-
-        if (
-          ["bit.ly", "tinyurl.com", "t.co", "shorturl.at"].includes(host)
-        ) {
-          reasons.push("Shortened URL detected.");
-        }
-      } else {
-        risk = "UNKNOWN";
-        reasons.push("Unsupported QR format.");
-      }
-    } catch {
-      risk = "UNKNOWN";
-      reasons.push("QR data could not be analysed.");
-    }
-
-    if (risk !== "UNKNOWN") {
-      if (reasons.length >= 2) risk = "HIGH";
-      else if (reasons.length === 1) risk = "MEDIUM";
-    }
+  const analyzeQR = useCallback((data) => {
+    const result = analyzeScannedQR(data);
 
     setQrText(data);
-    setQrRisk({ risk, reasons, upiId, receiver, amount });
+    setQrRisk(result);
     setScanning(false);
     setStickerAmount("");
-    setScreenshotChecked(false);
+
+    addHistory({
+      id: Date.now(),
+      type: "QR Scan",
+      date: new Date().toLocaleString(),
+      risk: result.risk,
+      receiver: result.receiver,
+      upiId: result.upiId,
+      amount: result.amount
+    });
 
     if (voiceEnabled) {
       speak(
@@ -236,9 +356,9 @@ function App() {
 
   const handleLiveScan = useCallback(
     (decodedText) => {
-      analyzeScannedQR(decodedText);
+      analyzeQR(decodedText);
     },
-    [analyzeScannedQR]
+    [analyzeQR]
   );
 
   const riskScore = qrRisk
@@ -251,18 +371,15 @@ function App() {
       : 10
     : 0;
 
-  const amountComparison = (() => {
-    if (!qrRisk?.amount || !stickerAmount) return "unknown";
+  const amountComparison = compareAmounts(
+    qrRisk?.amount ?? null,
+    stickerAmount
+  );
 
-    const qrValue = Number(qrRisk.amount);
-    const stickerValue = Number(stickerAmount);
-
-    if (!Number.isFinite(qrValue) || !Number.isFinite(stickerValue)) {
-      return "unknown";
-    }
-
-    return qrValue === stickerValue ? "match" : "mismatch";
-  })();
+  const aiExplanation = generateAIExplanation(
+    qrRisk,
+    language
+  );
 
   const reportQR = async () => {
     if (!qrText || !qrRisk) return;
@@ -278,19 +395,13 @@ function App() {
       const saved = await saveQRReport(qrText);
 
       if (saved) {
-        const record = {
+        addHistory({
           id: Date.now(),
+          type: "Community Report",
           qrText,
-          date: new Date().toLocaleString()
-        };
-
-        const updated = [record, ...history];
-        setHistory(updated);
-
-        localStorage.setItem(
-          "phishguardHistory",
-          JSON.stringify(updated)
-        );
+          date: new Date().toLocaleString(),
+          risk: qrRisk.risk
+        });
 
         alert("Community report submitted successfully.");
       } else {
@@ -329,9 +440,14 @@ function App() {
     setQuizFinished(false);
   };
 
+  const clearHistory = () => {
+    if (window.confirm("Clear all local scan history?")) {
+      setHistory([]);
+    }
+  };
+
   return (
     <div className={`app ${largeMode ? "accessibility-mode" : ""}`}>
-
       <header className="navbar">
         <div className="logo-container">
           <img
@@ -343,8 +459,13 @@ function App() {
         </div>
 
         <div className="settings">
-          <button onClick={() => setLanguage("en")}>English</button>
-          <button onClick={() => setLanguage("ta")}>தமிழ்</button>
+          <button onClick={() => setLanguage("en")}>
+            English
+          </button>
+
+          <button onClick={() => setLanguage("ta")}>
+            தமிழ்
+          </button>
 
           <button onClick={toggleVoice}>
             {voiceEnabled ? "🔊 Voice ON" : "🔇 Voice OFF"}
@@ -357,7 +478,6 @@ function App() {
       </header>
 
       <main className="container">
-
         <section className="hero">
           <p className="tagline">{t.home}</p>
           <h1>{t.title}</h1>
@@ -368,7 +488,9 @@ function App() {
           <h2>📷 {t.scanner}</h2>
 
           {!scanning && (
-            <button onClick={startNewScan}>{t.start}</button>
+            <button onClick={startNewScan}>
+              {t.start}
+            </button>
           )}
 
           {scanning && (
@@ -407,9 +529,13 @@ function App() {
               />
             </div>
 
-            {qrRisk.upiId && <p><b>UPI ID:</b> {qrRisk.upiId}</p>}
-            {qrRisk.receiver && <p><b>Receiver:</b> {qrRisk.receiver}</p>}
-            {qrRisk.amount && <p><b>{t.amount}:</b> ₹{qrRisk.amount}</p>}
+            {qrRisk.upiId && (
+              <p><b>UPI ID:</b> {qrRisk.upiId}</p>
+            )}
+
+            {qrRisk.receiver && (
+              <p><b>Receiver:</b> {qrRisk.receiver}</p>
+            )}
 
             <h3>Security Checks</h3>
 
@@ -421,19 +547,53 @@ function App() {
               <p>{t.safe}</p>
             )}
 
+            <div className="page-card ai-card">
+              <h3>🤖 AI Security Assistant</h3>
+
+              <p>{aiExplanation}</p>
+
+              <h4>Recommended Safety Actions</h4>
+
+              <ul>
+                <li>Verify the receiver name in your payment app.</li>
+                <li>Check the amount before confirming payment.</li>
+                <li>Never enter your UPI PIN to receive money.</li>
+                <li>Do not proceed if the payment details look unusual.</li>
+              </ul>
+
+              <small>
+                AI-style explanation based on locally detected security signals.
+                This is not a live AI model assessment.
+              </small>
+            </div>
+
             <div className="page-card">
               <h3>{t.sticker}</h3>
 
-              <StickerOCR onAmountDetected={setStickerAmount} />
+              <StickerOCR
+                onAmountDetected={setStickerAmount}
+              />
 
-              {stickerAmount && (
+              <div className="amount-comparison">
                 <p>
-                  {t.detected}: ₹{stickerAmount}
+                  <b>QR Amount:</b>{" "}
+                  {qrRisk.amount !== null
+                    ? `₹${qrRisk.amount}`
+                    : "No fixed amount encoded"}
                 </p>
-              )}
+
+                <p>
+                  <b>Detected Sticker Amount:</b>{" "}
+                  {stickerAmount !== ""
+                    ? `₹${stickerAmount}`
+                    : "Not detected yet"}
+                </p>
+              </div>
 
               {amountComparison === "mismatch" && (
-                <p className="alert-message">🚨 {t.mismatch}</p>
+                <p className="alert-message">
+                  🚨 {t.mismatch}
+                </p>
               )}
 
               {amountComparison === "match" && (
@@ -445,34 +605,60 @@ function App() {
               )}
             </div>
 
-            <button className="report-button" onClick={reportQR}>
+            <button
+              className="report-button"
+              onClick={reportQR}
+            >
               {t.report}
             </button>
 
-            <button onClick={startNewScan}>{t.newScan}</button>
+            <button onClick={startNewScan}>
+              {t.newScan}
+            </button>
 
             <button onClick={() => window.print()}>
               {t.download}
             </button>
 
-            <p className="disclaimer">{t.disclaimer}</p>
+            <p className="disclaimer">
+              {t.disclaimer}
+            </p>
           </section>
         )}
 
         <section className="history-card">
           <h2>🗂️ {t.history}</h2>
+
           <h3>{t.total}: {history.length}</h3>
 
           {history.length === 0 ? (
-            <p>No suspicious QR reports saved yet.</p>
+            <p>No scan records saved yet.</p>
           ) : (
             history.map((item) => (
               <div className="history-item" key={item.id}>
-                <p>🚨 Previously reported QR</p>
+                <p><b>{item.type || "QR Scan"}</b></p>
+                <p>Risk: {item.risk}</p>
+
+                {item.receiver && (
+                  <p>Receiver: {item.receiver}</p>
+                )}
+
+                {item.upiId && (
+                  <p>UPI ID: {item.upiId}</p>
+                )}
+
+                {item.amount !== null && item.amount !== undefined && (
+                  <p>Amount: ₹{item.amount}</p>
+                )}
+
                 <small>{item.date}</small>
               </div>
             ))
           )}
+
+          <button onClick={clearHistory}>
+            Clear History
+          </button>
         </section>
 
         <section className="url-section">
@@ -481,34 +667,13 @@ function App() {
           <UrlChecker />
         </section>
 
-        {/* Payment Screenshot Awareness */}
+        {/* Payment Screenshot Checker */}
         <section className="page-card">
           <h2>🧾 {t.screenshot}</h2>
-
-          <p>
-            A payment screenshot alone cannot prove that money was received.
-            Screenshots can be edited or reused.
-          </p>
-
-          <ul>
-            <li>Check the transaction in your own payment app.</li>
-            <li>Check the transaction status and reference number.</li>
-            <li>Do not trust screenshots alone.</li>
-            <li>Never share your UPI PIN or OTP.</li>
-          </ul>
-
-          <button onClick={() => setScreenshotChecked(!screenshotChecked)}>
-            {screenshotChecked ? "Hide checklist" : "Show safety checklist"}
-          </button>
-
-          {screenshotChecked && (
-            <p className="alert-message">
-              Always verify payment status independently. PhishGuard does not
-              authenticate screenshots.
-            </p>
-          )}
+          <PaymentScreenshotChecker />
         </section>
 
+        {/* Fraud Awareness Quiz */}
         <section className="page-card">
           <h2>🧠 {t.quiz}</h2>
 
@@ -533,8 +698,13 @@ function App() {
           ) : (
             <>
               <h3>Quiz completed!</h3>
-              <p>Your score: {quizScore}/{quizQuestions.length}</p>
-              <button onClick={resetQuiz}>Try Again</button>
+              <p>
+                Your score: {quizScore}/{quizQuestions.length}
+              </p>
+
+              <button onClick={resetQuiz}>
+                Try Again
+              </button>
             </>
           )}
         </section>
@@ -544,7 +714,6 @@ function App() {
           It does not execute payments or verify actual bank transactions.
           A low-risk result does not guarantee that a QR code is safe.
         </p>
-
       </main>
 
       <footer>

@@ -1,0 +1,426 @@
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+}
+
+.app {
+  min-height: 100vh;
+  background: #0b0914;
+  color: #eeeaf7;
+  font-family: "Inter", sans-serif;
+  font-style: normal;
+  text-align: center;
+}
+
+/* NAVBAR */
+
+.navbar {
+  width: 100%;
+  background: #171126;
+  color: white;
+  padding: 16px 5%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 15px;
+  border-bottom: 1px solid #35234f;
+}
+
+.logo-container {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.logo {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+
+.navbar h2 {
+  margin: 0;
+  color: #c9a7ff;
+}
+
+.navbar span {
+  color: #b9a9d0;
+}
+
+.settings {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.settings button {
+  font-size: 13px;
+  padding: 10px 13px;
+}
+
+/* MAIN CONTENT */
+
+.container {
+  width: min(850px, 92%);
+  margin: 35px auto;
+  text-align: center;
+}
+
+.hero {
+  text-align: center;
+  margin: 30px auto 35px;
+  max-width: 700px;
+}
+
+.hero h1 {
+  color: #c9a7ff;
+  font-size: 36px;
+  margin: 15px 0;
+  line-height: 1.3;
+}
+
+.hero p {
+  color: #b8aecb;
+  line-height: 1.7;
+}
+
+.tagline {
+  font-weight: bold;
+  letter-spacing: 2px;
+  color: #b78aff !important;
+}
+
+/* CARDS */
+
+.scanner-card,
+.result-card,
+.history-card,
+.url-section,
+.page-card {
+  width: 100%;
+  background: #171225;
+  padding: 25px;
+  border-radius: 14px;
+  margin: 0 auto 25px;
+  border: 1px solid #35264e;
+  box-shadow: 0 5px 22px #00000035;
+  text-align: center;
+}
+
+.scanner-card h2,
+.result-card h2,
+.history-card h2,
+.url-section h2,
+.page-card h2 {
+  color: #c9a7ff;
+  margin-top: 5px;
+}
+
+/* CAMERA */
+
+.camera-area {
+  width: 100%;
+  max-width: 450px;
+  margin: 20px auto;
+}
+
+#qr-reader {
+  width: 100%;
+  margin: auto;
+}
+
+#qr-reader video {
+  border-radius: 10px;
+}
+
+/* BUTTONS */
+
+button {
+  background: #8247d8;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 12px 20px;
+  margin: 8px;
+  cursor: pointer;
+  font-size: 15px;
+  transition: 0.2s;
+}
+
+button:hover {
+  background: #a36af0;
+}
+
+.stop-button {
+  background: #51465f;
+}
+
+.report-button {
+  background: #b83258;
+  color: white;
+  width: 100%;
+}
+
+.report-button:hover {
+  background: #d4476d;
+}
+
+/* RISK SCORE */
+
+.risk {
+  padding: 14px;
+  border-radius: 8px;
+  font-weight: bold;
+  margin: 15px auto;
+  max-width: 500px;
+}
+
+.high {
+  background: #4b182b;
+  color: #ff829d;
+}
+
+.medium {
+  background: #49351a;
+  color: #ffd27b;
+}
+
+.low {
+  background: #173b30;
+  color: #83e5b4;
+}
+
+.unknown {
+  background: #29283b;
+  color: #c5b9e7;
+}
+
+.risk-meter {
+  width: 100%;
+  max-width: 500px;
+  height: 13px;
+  margin: 15px auto 25px;
+  background: #30243e;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.risk-meter-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #83e5b4, #ffd27b, #ff5477);
+  border-radius: 20px;
+  transition: width 0.3s;
+}
+
+/* OCR */
+
+.ocr-card {
+  margin: 20px 0;
+  padding: 18px;
+  background: #211a30;
+  border: 1px solid #57416f;
+  border-radius: 12px;
+}
+
+.ocr-card h3 {
+  color: #c9a7ff;
+}
+
+.ocr-card input[type="file"] {
+  display: block;
+  width: 100%;
+  margin: 12px 0;
+}
+
+.ocr-card img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: auto;
+  border-radius: 8px;
+}
+
+.alert-message {
+  background: #4b182b;
+  color: #ff9aae;
+  padding: 14px;
+  border-radius: 8px;
+  margin: 15px auto;
+}
+
+/* HISTORY */
+
+.history-item {
+  border-left: 4px solid #a855f7;
+  background: #241832;
+  padding: 12px;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+  border-radius: 5px;
+  text-align: left;
+}
+
+.history-item small {
+  color: #b9a9d0;
+}
+
+/* URL CHECKER */
+
+.url-section {
+  line-height: 1.7;
+}
+
+/* QUIZ */
+
+.quiz-option {
+  display: block;
+  width: 100%;
+  max-width: 500px;
+  margin: 10px auto;
+}
+
+/* DISCLAIMER */
+
+.disclaimer,
+.hint {
+  color: #a99dbd;
+  font-size: 13px;
+  line-height: 1.7;
+  margin-top: 20px;
+}
+
+/* INPUTS */
+
+input,
+textarea,
+select {
+  background: #211a30;
+  color: #eeeaf7;
+  border: 1px solid #57416f;
+  border-radius: 7px;
+  padding: 10px;
+  max-width: 100%;
+}
+
+/* FOOTER */
+
+footer {
+  text-align: center;
+  padding: 25px;
+  color: #a99dbd;
+  border-top: 1px solid #35234f;
+  background: #171126;
+}
+
+/* ACCESSIBILITY MODE */
+
+.accessibility-mode {
+  font-size: 20px;
+  background: #000;
+  color: #fff;
+}
+
+.accessibility-mode .scanner-card,
+.accessibility-mode .result-card,
+.accessibility-mode .history-card,
+.accessibility-mode .url-section,
+.accessibility-mode .page-card {
+  background: #111;
+  color: #fff;
+  border: 2px solid #fff;
+}
+
+.accessibility-mode button {
+  font-size: 18px;
+  padding: 15px 22px;
+  background: #5630a0;
+}
+
+/* MOBILE RESPONSIVE */
+
+@media (max-width: 600px) {
+  .navbar {
+    justify-content: center;
+    text-align: center;
+  }
+
+  .settings {
+    width: 100%;
+  }
+
+  .hero h1 {
+    font-size: 28px;
+  }
+
+  .container {
+    width: 94%;
+  }
+
+  .scanner-card,
+  .result-card,
+  .history-card,
+  .url-section,
+  .page-card {
+    padding: 18px;
+  }
+
+  button {
+    max-width: 100%;
+  }
+}
+.app {
+  width: 100%;
+  text-align: center;
+}
+
+.container,
+.hero,
+.scanner-card,
+.result-card,
+.history-card,
+.url-section,
+.page-card {
+  margin-left: auto;
+  margin-right: auto;
+  text-align: center;
+}
+
+h1, h2, h3, p {
+  text-align: center;
+}
+.app {
+  text-align: center !important;
+  background: #0b0914 !important;
+  color: #eeeaf7 !important;
+  min-height: 100vh;
+}
+
+.app .container {
+  width: 92% !important;
+  max-width: 850px !important;
+  margin: 35px auto !important;
+  text-align: center !important;
+}
+
+.app .hero,
+.app .scanner-card,
+.app .history-card,
+.app .url-section,
+.app .page-card {
+  text-align: center !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}

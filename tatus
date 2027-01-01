@@ -1,0 +1,9 @@
+* [33mf34bb7f[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m)[m Update PhishGuard features and backend
+[31m|[m * [33m45bce67[m[33m ([m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m Update PhishGuard README
+[31m|[m[31m/[m  
+* [33maae0a58[m Fix PhishGuard logo sizing and layout
+* [33m0f86f9d[m Add PhishGuard logo to navbar
+* [33md5c19f5[m Fix PhishGuard logo image
+* [33m4bfb1b5[m Add PhishGuard logo
+* [33ma6630bc[m Update PhishGuard QR scanner and Firebase integration
+* [33md010b7e[m Initial PhishGuard project

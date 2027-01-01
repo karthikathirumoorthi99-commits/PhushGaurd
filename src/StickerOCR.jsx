@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Tesseract from "tesseract.js";
 
 function StickerOCR({ onAmountDetected }) {
@@ -7,18 +7,28 @@ function StickerOCR({ onAmountDetected }) {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
+  useEffect(() => {
+    return () => {
+      if (image) {
+        URL.revokeObjectURL(image);
+      }
+    };
+  }, [image]);
+
   const handleImage = (event) => {
     const file = event.target.files?.[0];
 
     if (!file) return;
 
     if (!file.type.startsWith("image/")) {
-      setMessage("Please select an image.");
+      setMessage("Please select a valid image.");
       return;
     }
 
-    setImage(URL.createObjectURL(file));
-    setMessage("");
+    const imageURL = URL.createObjectURL(file);
+
+    setImage(imageURL);
+    setMessage("Image selected. Click Detect Sticker Amount.");
     onAmountDetected("");
   };
 
@@ -35,33 +45,36 @@ function StickerOCR({ onAmountDetected }) {
       const result = await Tesseract.recognize(image, "eng");
       const text = result.data.text;
 
-      const matches = text.match(
-        /(?:₹|Rs\.?|INR)?\s*\d+(?:,\d{3})*(?:\.\d{1,2})?/gi
-      );
-
-      if (!matches || matches.length === 0) {
-        setMessage("Amount not detected. Try a clearer image.");
-        return;
-      }
-
-      const amounts = matches
-        .map((value) =>
-          Number(value.replace(/[^\d.]/g, "").replace(/,/g, ""))
+      const currencyMatches = [
+        ...text.matchAll(
+          /(?:₹|Rs\.?|INR)\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)/gi
         )
+      ];
+
+      const amounts = currencyMatches
+        .map((match) => Number(match[1].replace(/,/g, "")))
         .filter((value) => Number.isFinite(value) && value > 0);
 
       if (amounts.length === 0) {
-        setMessage("No valid amount found.");
+        setMessage("No currency amount detected. Try a clearer image.");
+        onAmountDetected("");
         return;
       }
 
-      const detectedAmount = amounts[0];
+      if (amounts.length > 1) {
+        setMessage("Multiple amounts detected. Upload only the sticker image.");
+        onAmountDetected("");
+        return;
+      }
 
-      onAmountDetected(String(detectedAmount));
-      setMessage(`Detected amount: ₹${detectedAmount}`);
+      onAmountDetected(String(amounts[0]));
+      setMessage("Sticker amount detected successfully.");
+
     } catch (error) {
-      console.error(error);
+      console.error("OCR Error:", error);
       setMessage("Could not read image. Please try again.");
+      onAmountDetected("");
+
     } finally {
       setLoading(false);
     }
