@@ -2,8 +2,10 @@
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
+import { fileURLToPath } from "node:url";
 
-dotenv.config();
+const envPath = fileURLToPath(new URL("../.env", import.meta.url));
+dotenv.config({ path: envPath });
 
 const app = express();
 const PORT = 5000;
@@ -11,149 +13,124 @@ const PORT = 5000;
 app.use(cors());
 app.use(express.json());
 
-// Test backend
+console.log(
+  "API key loaded:",
+  Boolean(process.env.GOOGLE_SAFE_BROWSING_API_KEY)
+);
+
 app.get("/", (req, res) => {
   res.json({
     message: "PhishGuard Backend is running!",
-    version: "Google Safe Browsing"
+    version: "Google Safe Browsing v5"
   });
 });
 
-// URL Safety Checker
 app.post("/api/check-url", async (req, res) => {
-  const { url } = req.body;
-
-  if (!url || typeof url !== "string") {
-    return res.status(400).json({
-      status: "INVALID",
-      reasons: ["Please enter a website URL."]
-    });
-  }
-
-  let parsedURL;
-
   try {
-    const address = /^https?:\/\//i.test(url.trim())
-      ? url.trim()
-      : `https://${url.trim()}`;
+    const { url } = req.body;
 
-    parsedURL = new URL(address);
-  } catch {
-    return res.status(400).json({
-      status: "INVALID",
-      reasons: ["Invalid URL format."]
-    });
-  }
-
-  if (!["http:", "https:"].includes(parsedURL.protocol)) {
-    return res.status(400).json({
-      status: "INVALID",
-      reasons: ["Only HTTP and HTTPS URLs are supported."]
-    });
-  }
-
-  const host = parsedURL.hostname.toLowerCase();
-  const reasons = [];
-
-  if (parsedURL.username || parsedURL.password) {
-    reasons.push("URL contains hidden login credentials.");
-  }
-
-  if (host.includes("xn--")) {
-    reasons.push("Encoded international characters detected.");
-  }
-
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
-    reasons.push("Website uses an IP address instead of a domain.");
-  }
-
-  if (host.split(".").length > 4) {
-    reasons.push("Unusually deep subdomain structure detected.");
-  }
-
-  if (/(bit\.ly|tinyurl\.com|t\.co|shorturl\.at)/i.test(host)) {
-    reasons.push("Shortened URL detected.");
-  }
-
-  if (parsedURL.protocol !== "https:") {
-    reasons.push("Website does not use HTTPS.");
-  }
-
-  const apiKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
-
-  if (!apiKey) {
-    return res.status(500).json({
-      status: "API_NOT_CONFIGURED",
-      reasons: ["Google API key is missing."]
-    });
-  }
-
-  try {
-    const apiURL = new URL(
-      "https://safebrowsing.googleapis.com/v5/urls:search"
-    );
-
-    apiURL.searchParams.set("key", apiKey);
-    apiURL.searchParams.set("alt", "json");
-    apiURL.searchParams.append("urls", parsedURL.href);
-
-    const response = await fetch(apiURL);
-
-    if (!response.ok) {
-      const errorDetails = await response.text();
-      console.error("Google API error:", response.status, errorDetails);
-
-      return res.status(502).json({
-        status: "API_ERROR",
-        reasons: ["Google Safe Browsing API request failed."]
+    if (!url || typeof url !== "string") {
+      return res.status(400).json({
+        status: "INVALID_URL",
+        reasons: ["Please enter a valid URL."]
       });
     }
 
+    let checkedUrl;
+
+    try {
+      checkedUrl = new URL(url.trim());
+
+      if (!["http:", "https:"].includes(checkedUrl.protocol)) {
+        throw new Error("Invalid protocol");
+      }
+    } catch {
+      return res.status(400).json({
+        status: "INVALID_URL",
+        reasons: ["Invalid URL format."]
+      });
+    }
+
+    const apiKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
+
+    if (!apiKey) {
+      return res.status(500).json({
+        status: "API_NOT_CONFIGURED",
+        reasons: ["Google API key is missing."]
+      });
+    }
+
+    // Google Safe Browsing v5 uses GET
+    const params = new URLSearchParams();
+
+    params.append("key", apiKey);
+    params.append("urls", checkedUrl.href);
+    params.append("alt", "json");
+
+    const endpoint =
+      `https://safebrowsing.googleapis.com/v5/urls:search?${params.toString()}`;
+
+    const response = await fetch(endpoint, {
+      method: "GET"
+    });
+
     const data = await response.json();
+
+    if (!response.ok) {
+      console.error(
+        "Google API status:",
+        response.status
+      );
+
+      console.error(
+        "Google API response:",
+        data
+      );
+
+      return res.status(502).json({
+        status: "API_ERROR",
+        reasons: [
+          data.error?.message ||
+          `Google API returned HTTP ${response.status}.`
+        ]
+      });
+    }
+
+    // Google v5 response uses threats
     const threats = data.threats || [];
 
     if (threats.length > 0) {
       return res.json({
-        status: "KNOWN THREAT FOUND",
-        reasons: [
-          ...reasons,
-          ...threats.flatMap(item => item.threatTypes || [])
-        ],
-        checkedDomain: host,
-        source: "Google Safe Browsing",
-        message: "A known threat match was found."
+        status: "HIGH_RISK",
+        message: "Google Safe Browsing found a known threat.",
+        reasons: ["This URL matched a known security threat."],
+        threats: threats.map(item => ({
+          url: item.url,
+          threatTypes: item.threatTypes || []
+        }))
       });
     }
 
-    let status = "NO KNOWN THREAT FOUND";
-
-    if (reasons.length >= 2) {
-      status = "HIGH RISK SIGNALS";
-    } else if (reasons.length === 1) {
-      status = "SUSPICIOUS";
-    }
-
     return res.json({
-      status,
-      reasons,
-      checkedDomain: host,
-      source: "Google Safe Browsing",
-      message: "No known threat match found. This does not guarantee safety."
+      status: "SAFE",
+      message: "No known threat was found.",
+      reasons: [
+        "Google Safe Browsing did not report a known threat for this URL."
+      ]
     });
 
   } catch (error) {
-    console.error("Safe Browsing error:", error);
+    console.error("Server error:", error);
 
-    return res.status(502).json({
-      status: "API_ERROR",
-      reasons: ["Unable to connect to Google Safe Browsing."]
+    return res.status(500).json({
+      status: "SERVER_ERROR",
+      reasons: ["An unexpected server error occurred."]
     });
   }
 });
 
-// Start server
-app.listen(PORT, () => {
+app.listen(PORT, "0.0.0.0", () => {
   console.log(
-    `PhishGuard Google Safe Browsing backend running at http://localhost:${PORT}`
+    `PhishGuard backend running at http://localhost:${PORT}`
   );
 });

@@ -3,7 +3,8 @@ import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 
-dotenv.config();
+dotenv.config({ path: "../.env" });
+console.log("Loaded API key:", !!process.env.GOOGLE_SAFE_BROWSING_API_KEY);
 
 const app = express();
 const PORT = 5000;
@@ -94,7 +95,9 @@ app.post("/api/check-url", async (req, res) => {
   }
 
   // Get API key from .env
+
   const apiKey = process.env.GOOGLE_SAFE_BROWSING_API_KEY;
+  console.log("API key loaded in server:", !!process.env.GOOGLE_SAFE_BROWSING_API_KEY);
 
   if (!apiKey) {
     return res.status(500).json({

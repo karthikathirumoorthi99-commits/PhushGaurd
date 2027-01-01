@@ -21,7 +21,7 @@ function UrlChecker() {
       setLoading(true);
 
       const response = await fetch(
-        "http://localhost:5000/api/check-url",
+        "http://172.20.74.71:5000/api/check-url",
         {
           method: "POST",
           headers: {
@@ -35,25 +35,27 @@ function UrlChecker() {
 
       setResult(data);
 
-    } catch (error) {
-      setResult({
-        status: "ERROR",
-        reasons: [
-          "Unable to connect to PhishGuard backend. Please check whether the server is running."
-        ]
-      });
-    } finally {
+   } catch (error) {
+  console.error("Backend connection error:", error);
+
+  setResult({
+    status: "ERROR",
+    reasons: [
+      `Connection failed: ${error.message}`
+    ]
+  });
+} finally {
       setLoading(false);
     }
   }
-
   const isDanger =
-    result?.status === "KNOWN THREAT FOUND" ||
-    result?.status === "HIGH RISK SIGNALS" ||
-    result?.status === "INVALID" ||
-    result?.status === "ERROR";
+  result?.status === "HIGH_RISK" ||
+  result?.status === "INVALID_URL" ||
+  result?.status === "API_ERROR" ||
+  result?.status === "SERVER_ERROR" ||
+  result?.status === "ERROR";
 
-  const isWarning = result?.status === "SUSPICIOUS";
+const isWarning = result?.status === "SUSPICIOUS";
 
   return (
     <section className="analyzer url-section">
